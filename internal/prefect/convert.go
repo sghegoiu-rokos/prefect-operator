@@ -29,12 +29,20 @@ import (
 
 // ConvertToDeploymentSpec converts a K8s PrefectDeployment to a Prefect API DeploymentSpec
 func ConvertToDeploymentSpec(k8sDeployment *prefectiov1.PrefectDeployment, flowID string) (*DeploymentSpec, error) {
-	spec := &DeploymentSpec{
-		Name:   k8sDeployment.Name,
-		FlowID: flowID,
+	deployment := k8sDeployment.Spec.Deployment
+
+	// The Prefect deployment name defaults to the K8s object name, but may be
+	// overridden, e.g. to use characters that are not valid in K8s object
+	// names or to adopt an existing deployment
+	name := k8sDeployment.Name
+	if deployment.Name != nil && *deployment.Name != "" {
+		name = *deployment.Name
 	}
 
-	deployment := k8sDeployment.Spec.Deployment
+	spec := &DeploymentSpec{
+		Name:   name,
+		FlowID: flowID,
+	}
 
 	// Basic fields
 	spec.Description = deployment.Description
@@ -187,7 +195,14 @@ func GetFlowIDFromDeployment(ctx context.Context, client PrefectClient, k8sDeplo
 		return "", fmt.Errorf("invalid entrypoint format (missing ':'): %s", entryPoint)
 	}
 
+	// The flow name defaults to the function name in the entrypoint, but may
+	// be overridden, e.g. when the flow declares a custom name via
+	// @flow(name="...") that the operator cannot discover without importing
+	// the flow code
 	flowName := after
+	if k8sDeployment.Spec.Deployment.FlowName != nil && *k8sDeployment.Spec.Deployment.FlowName != "" {
+		flowName = *k8sDeployment.Spec.Deployment.FlowName
+	}
 
 	flowSpec := &FlowSpec{
 		Name:   flowName,

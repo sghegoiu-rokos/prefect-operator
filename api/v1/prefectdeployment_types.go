@@ -52,6 +52,28 @@ type PrefectWorkPoolReference struct {
 
 // PrefectDeploymentConfiguration defines the deployment specification
 type PrefectDeploymentConfiguration struct {
+	// Name overrides the name the deployment is registered under in Prefect.
+	// Defaults to the metadata.name of this resource when unset. Useful when
+	// the desired Prefect deployment name is not a valid Kubernetes object
+	// name (e.g. it contains underscores) or when adopting an existing
+	// deployment whose name does not match this resource's name. Changing
+	// this value after the deployment has been created registers a new
+	// deployment in Prefect; the previously created one is not deleted.
+	// +kubebuilder:validation:Pattern=`^[^/%]+$`
+	// +optional
+	Name *string `json:"name,omitempty"`
+
+	// FlowName overrides the name of the flow the deployment is registered
+	// under in Prefect. Defaults to the function name in the entrypoint when
+	// unset. Useful when the flow declares a custom name via
+	// @flow(name="...") that differs from the function name, as the operator
+	// does not import the flow code to discover it. Changing this value after
+	// the deployment has been created registers the deployment under a new
+	// flow; the previously created flow is not deleted.
+	// +kubebuilder:validation:Pattern=`^[^/%]+$`
+	// +optional
+	FlowName *string `json:"flowName,omitempty"`
+
 	// Description is a human-readable description of the deployment
 	// +optional
 	Description *string `json:"description,omitempty"`

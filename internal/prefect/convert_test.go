@@ -64,6 +64,35 @@ var _ = Describe("ConvertToDeploymentSpec", func() {
 		})
 	})
 
+	Context("Name override handling", func() {
+		It("Should default to the K8s object name when name is unset", func() {
+			k8sDeployment.Spec.Deployment.Name = nil
+
+			spec, err := ConvertToDeploymentSpec(k8sDeployment, flowID)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(spec.Name).To(Equal(testDeploymentName))
+		})
+
+		It("Should default to the K8s object name when name is empty", func() {
+			k8sDeployment.Spec.Deployment.Name = new("")
+
+			spec, err := ConvertToDeploymentSpec(k8sDeployment, flowID)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(spec.Name).To(Equal(testDeploymentName))
+		})
+
+		It("Should use the name override when set", func() {
+			k8sDeployment.Spec.Deployment.Name = new("generic_thematic_search")
+
+			spec, err := ConvertToDeploymentSpec(k8sDeployment, flowID)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(spec.Name).To(Equal("generic_thematic_search"))
+		})
+	})
+
 	Context("Version info handling", func() {
 		It("Should handle nil version info", func() {
 			k8sDeployment.Spec.Deployment.VersionInfo = nil
@@ -748,6 +777,48 @@ var _ = Describe("GetFlowIDFromDeployment", func() {
 
 		By("comparing to known flowID")
 		Expect(flow.ID).To(Equal(flowID))
+	})
+
+	It("Should use the flowName override when set", func() {
+		k8sDeployment.Spec.Deployment.FlowName = new("My Nicely Named Flow")
+
+		By("creating a deployment with a flowName override")
+		flowID, err := GetFlowIDFromDeployment(ctx, mockClient, k8sDeployment)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(flowID).NotTo(BeEmpty())
+
+		By("fetching the flow by the overridden name")
+		flow, err := mockClient.CreateOrGetFlow(ctx, &FlowSpec{
+			Name: "My Nicely Named Flow",
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(flow.ID).To(Equal(flowID))
+	})
+
+	It("Should fall back to the entrypoint function name when flowName is empty", func() {
+		k8sDeployment.Spec.Deployment.FlowName = new("")
+
+		flowID, err := GetFlowIDFromDeployment(ctx, mockClient, k8sDeployment)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(flowID).NotTo(BeEmpty())
+
+		flow, err := mockClient.CreateOrGetFlow(ctx, &FlowSpec{
+			Name: "test_flow",
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(flow.ID).To(Equal(flowID))
+	})
+
+	It("Should still require a valid entrypoint when flowName is set", func() {
+		k8sDeployment.Spec.Deployment.Entrypoint = "foo_test.py"
+		k8sDeployment.Spec.Deployment.FlowName = new("My Nicely Named Flow")
+
+		flowID, err := GetFlowIDFromDeployment(ctx, mockClient, k8sDeployment)
+
+		Expect(err).To(HaveOccurred())
+		Expect(flowID).To(BeEmpty())
 	})
 
 	It("Should handle flow creation error", func() {

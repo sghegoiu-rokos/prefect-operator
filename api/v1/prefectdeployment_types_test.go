@@ -166,6 +166,17 @@ var _ = Describe("PrefectDeployment type", func() {
 			Expect(deploymentConfig.Paused).To(Equal(new(false)))
 		})
 
+		It("should support deployment with name and flow name overrides", func() {
+			deploymentConfig := PrefectDeploymentConfiguration{
+				Name:       new("generic_thematic_search"),
+				FlowName:   new("My Nicely Named Flow"),
+				Entrypoint: "flows/etl.py:main_flow",
+			}
+
+			Expect(deploymentConfig.Name).To(Equal(new("generic_thematic_search")))
+			Expect(deploymentConfig.FlowName).To(Equal(new("My Nicely Named Flow")))
+		})
+
 		It("should support deployment with legacy nested schedules", func() {
 			// This test verifies backward compatibility - we'll remove this once we migrate
 			deploymentConfig := PrefectDeploymentConfiguration{

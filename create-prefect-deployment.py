@@ -52,6 +52,7 @@ Example with all options:
 
 import sys
 import json
+import re
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
@@ -95,6 +96,16 @@ Features:
 
 
 
+def sanitize_k8s_name(name: str) -> str:
+    """Convert a Prefect deployment name to a valid RFC 1123 Kubernetes object name"""
+    k8s_name = name.lower()
+    k8s_name = re.sub(r"[^a-z0-9-]+", "-", k8s_name)
+    k8s_name = k8s_name.strip("-")
+    if not k8s_name:
+        raise ValueError(f"Cannot derive a valid Kubernetes object name from: {name!r}")
+    return k8s_name[:253]
+
+
 def generate_prefect_deployment_crd(
     flow_obj: Flow,
     name: str,
@@ -120,7 +131,7 @@ def generate_prefect_deployment_crd(
         "apiVersion": "prefect.io/v1",
         "kind": "PrefectDeployment",
         "metadata": {
-            "name": name,
+            "name": sanitize_k8s_name(name),
             "namespace": namespace,
         },
         "spec": {
@@ -138,6 +149,18 @@ def generate_prefect_deployment_crd(
 
     # Add optional deployment configuration
     deployment_config = crd["spec"]["deployment"]
+
+    # Preserve the requested deployment name when it is not a valid Kubernetes
+    # object name (e.g. it contains underscores or uppercase characters)
+    if crd["metadata"]["name"] != name:
+        deployment_config["name"] = name
+
+    # Preserve the flow's declared name (e.g. @flow(name="...")) when it
+    # differs from the entrypoint function name, which is what the operator
+    # would otherwise derive
+    entrypoint_function = entrypoint.split(":", 1)[-1]
+    if flow_obj.name != entrypoint_function:
+        deployment_config["flowName"] = flow_obj.name
 
     if description:
         deployment_config["description"] = description
@@ -182,7 +205,8 @@ def main(
     name: str = typer.Option(
         ...,
         "--name",
-        help="Name for the deployment"
+        help="Name for the Prefect deployment (the Kubernetes object name is "
+             "derived from it when it is not a valid object name)"
     ),
     namespace: str = typer.Option(
         "default",

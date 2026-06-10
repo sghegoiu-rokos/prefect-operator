@@ -183,6 +183,34 @@ var _ = Describe("PrefectDeployment controller", func() {
 			Expect(prefectDeployment.Status.ObservedGeneration).To(Equal(prefectDeployment.Generation))
 		})
 
+		It("Should register the deployment under overridden names when set", func() {
+			By("Creating the PrefectDeployment with name and flowName overrides")
+			prefectDeployment.Spec.Deployment.Name = new("generic_thematic_search")
+			prefectDeployment.Spec.Deployment.FlowName = new("My Nicely Named Flow")
+			Expect(k8sClient.Create(ctx, prefectDeployment)).To(Succeed())
+
+			By("Reconciling until synced")
+			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+			Expect(err).NotTo(HaveOccurred())
+
+			By("Checking the flow was registered under the overridden flow name")
+			flow, err := mockClient.GetFlowByName(ctx, "My Nicely Named Flow")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(flow).NotTo(BeNil())
+
+			By("Checking the deployment was registered under the overridden name")
+			Expect(k8sClient.Get(ctx, name, prefectDeployment)).To(Succeed())
+			Expect(prefectDeployment.Status.Id).NotTo(BeNil())
+			Expect(prefectDeployment.Status.FlowId).To(Equal(new(flow.ID)))
+
+			prefectAPIDeployment, err := mockClient.GetDeployment(ctx, *prefectDeployment.Status.Id)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(prefectAPIDeployment.Name).To(Equal("generic_thematic_search"))
+			Expect(prefectAPIDeployment.FlowID).To(Equal(flow.ID))
+		})
+
 		It("Should handle missing PrefectDeployment gracefully", func() {
 			By("Reconciling a non-existent deployment")
 			nonExistentName := types.NamespacedName{
